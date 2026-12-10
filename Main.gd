@@ -129,13 +129,11 @@ func _process(delta: float) -> void:
     var fall_rate := 0.045 if soft_drop else PLAYER_FALL
     if player_fall_timer >= fall_rate:
         player_fall_timer = 0.0
-        if not _move_piece(Vector2i(0, 1)) and not soft_drop:
-            _lock_piece()
-        elif soft_drop:
-            if not _move_piece(Vector2i(0, 1)):
-                _lock_piece()
-            else:
+        if _move_piece(Vector2i(0, 1)):
+            if soft_drop:
                 score += 1
+        else:
+            _lock_piece()
 
     if not airborne_hazard.is_empty():
         hazard_fall_timer += delta
@@ -375,8 +373,7 @@ func _clear_lines() -> void:
         for bomb_pos in bomb_positions:
             _explode_at(bomb_pos)
         for x in range(COLS):
-            var cell: Dictionary = board[y][x]
-            if cell != null and cell.kind == "fire":
+            if board[y][x] != null and board[y][x].kind == "fire":
                 _damage_enemy(5, true)
         board.remove_at(y)
         var empty_row: Array = []

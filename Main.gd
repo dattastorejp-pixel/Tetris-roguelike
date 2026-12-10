@@ -393,8 +393,8 @@ func _lock_piece() -> void:
                 var by: int = current.pos.y + y
                 if by >= 0 and by < ROWS:
                     board[by][bx] = {"kind": "normal", "color": current.color, "hp": 1, "frozen": 0}
-    _tick_frozen_cells()
     _clear_lines()
+    _tick_frozen_cells()
     if enemy_hp <= 0:
         current.clear()
         airborne_hazard.clear()
@@ -421,6 +421,7 @@ func _clear_lines() -> void:
 
         var blocked_by_iron := false
         var blocked_by_curse := false
+        var blocked_by_frost := false
         for x in range(COLS):
             var cell: Dictionary = board[y][x]
             if cell.kind == "iron" and int(cell.get("hp", 1)) > 1:
@@ -429,14 +430,18 @@ func _clear_lines() -> void:
             if cell.kind == "curse" and not bool(cell.get("awakened", false)):
                 cell.awakened = true
                 blocked_by_curse = true
-        if blocked_by_iron or blocked_by_curse:
+            if int(cell.get("frozen", 0)) > 0:
+                blocked_by_frost = true
+        if blocked_by_iron or blocked_by_curse or blocked_by_frost:
             y -= 1
             continue
 
         var fire_count := 0
+        var cleared_hazards := 0
         var bomb_positions: Array[Vector2i] = []
         for x in range(COLS):
             var cell: Dictionary = board[y][x]
+            if cell.kind != "normal": cleared_hazards += 1
             if cell.kind == "fire": fire_count += 1
             if cell.kind == "bomb": bomb_positions.append(Vector2i(x, y))
         for bomb_pos in bomb_positions:
@@ -449,6 +454,8 @@ func _clear_lines() -> void:
         for x in range(COLS):
             empty_row.append(null)
         board.push_front(empty_row)
+        if cleared_hazards > 0 and "counterstrike" in selected_relics:
+            _damage_enemy(cleared_hazards * 8, true)
         cleared += 1
 
     if cleared > 0:
@@ -477,14 +484,6 @@ func _clear_lines() -> void:
         else:
             back_to_back = false
         score += [0, 100, 300, 500, 800][mini(cleared, 4)] * combo
-        if "counterstrike" in selected_relics:
-            var hazard_cells := 0
-            for row in board:
-                for cell in row:
-                    if cell != null and cell.kind != "normal":
-                        hazard_cells += 1
-            if hazard_cells > 0:
-                _damage_enemy(8, true)
     else:
         combo = 0
         back_to_back = false

@@ -256,7 +256,7 @@ func _gui_input(event: InputEvent) -> void:
             touch_repeat_started = false
             soft_drop = false
             accept_event()
-    elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+    elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not OS.has_feature("mobile"):
         if event.pressed:
             if state == "relic_draft":
                 _choose_relic_at(event.position)

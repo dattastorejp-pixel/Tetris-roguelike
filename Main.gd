@@ -338,10 +338,11 @@ func _spawn_piece() -> void:
     if bag.is_empty():
         _refill_bag()
     next_index = bag.pop_back()
-    if not _piece_valid(current.shape, current.pos):
+    # A falling enemy hazard must not cause an immediate top-out when a new piece spawns.
+    if not _piece_valid(current.shape, current.pos, false):
         state = "game_over"
 
-func _piece_valid(shape: Array, pos: Vector2i) -> bool:
+func _piece_valid(shape: Array, pos: Vector2i, check_airborne_hazard: bool = true) -> bool:
     for y in range(shape.size()):
         for x in range(shape[y].size()):
             if shape[y][x] == 1:
@@ -351,7 +352,7 @@ func _piece_valid(shape: Array, pos: Vector2i) -> bool:
                     return false
                 if by >= 0 and board[by][bx] != null:
                     return false
-                if not airborne_hazard.is_empty() and airborne_hazard.x == bx and airborne_hazard.y == by:
+                if check_airborne_hazard and not airborne_hazard.is_empty() and airborne_hazard.x == bx and airborne_hazard.y == by:
                     return false
     return true
 

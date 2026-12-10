@@ -362,7 +362,7 @@ func _rotate_piece(direction: int) -> void:
         return
     var old_shape: Array = current.shape
     var height := old_shape.size()
-    var width := old_shape[0].size()
+    var width: int = old_shape[0].size()
     var rotated: Array = []
     for x in range(width):
         var row: Array = []
@@ -464,7 +464,7 @@ func _clear_lines() -> void:
     if cleared > 0:
         total_lines += cleared
         combo = mini(combo + 1, 6)
-        var base_damage := [0, 8, 20, 36, 60][mini(cleared, 4)]
+        var base_damage: int = [0, 8, 20, 36, 60][mini(cleared, 4)]
         var multiplier := 1.0 + 0.25 * float(combo - 1)
         if cleared == 4 and "overcharge" in selected_relics:
             multiplier *= 2.0

@@ -64,6 +64,7 @@ var enemy_name := "SLIME"
 var enemy_title := "The Ooze"
 var enemy_attack_interval := ENEMY_INTERVAL
 var hazard_count := 0
+var force_iron_hazard := false
 var animation_time := 0.0
 var shield := 0
 var score := 0
@@ -106,6 +107,7 @@ func _start_encounter(index: int) -> void:
     enemy_warning = false
     airborne_hazard.clear()
     hazard_count = 0
+    force_iron_hazard = false
     board.clear()
     for y in range(ROWS):
         var row: Array = []
@@ -142,8 +144,10 @@ func _reset_run() -> void:
     hazard_fall_timer = 0.0
     goo_timer = 0.0
     selected_relics.clear()
+    encounter_index = 0
+    force_iron_hazard = false
     state = "playing"
-    _spawn_piece()
+    _start_encounter(0)
 
 func _process(delta: float) -> void:
     animation_time += delta
@@ -525,7 +529,8 @@ func _spawn_enemy_hazard() -> void:
         return
     var encounter: Dictionary = ENCOUNTERS[encounter_index]
     var kinds: Array = encounter.pool
-    var kind: String = kinds[rng.randi_range(0, kinds.size() - 1)]
+    var kind: String = "iron" if force_iron_hazard else str(kinds[rng.randi_range(0, kinds.size() - 1)])
+    force_iron_hazard = false
     hazard_count += 1
     if "volatile_defense" in selected_relics and hazard_count % 3 == 0:
         kind = "bomb"
@@ -573,6 +578,10 @@ func _active_piece_occupies(x: int, y: int) -> bool:
             if current.shape[py][px] == 1 and current.pos.x + px == x and current.pos.y + py == y:
                 return true
     return false
+
+func _queue_mirror_reflection(_damage: int) -> void:
+    force_iron_hazard = true
+    enemy_timer = minf(enemy_timer, 1.0)
 
 func _damage_player(amount: int) -> void:
     var absorbed := mini(shield, amount)

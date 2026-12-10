@@ -34,9 +34,19 @@ const HAZARD_DATA := {
     "curse": {"name": "CURSE", "color": Color("#c17bff")}
 }
 const RELIC_POOL: Array = [
-    {"name": "Iron Wall", "desc": "Line clears grant +3 Shield.", "id": "iron_wall"},
+    {"name": "Iron Wall", "desc": "Every line cleared grants 3 Shield.", "id": "iron_wall"},
     {"name": "Overcharge", "desc": "Tetrises deal double damage.", "id": "overcharge"},
-    {"name": "Time Distortion", "desc": "Enemy attacks arrive 20% slower.", "id": "time_distortion"}
+    {"name": "Time Distortion", "desc": "Enemy attacks arrive 20% slower.", "id": "time_distortion"},
+    {"name": "Hazard Magnet", "desc": "Enemy hazards move 25% slower.", "id": "hazard_magnet"},
+    {"name": "Purification", "desc": "25% chance to cleanse a hazard on landing.", "id": "purification"},
+    {"name": "Counterstrike", "desc": "Clearing a hazard deals 8 bonus damage.", "id": "counterstrike"},
+    {"name": "Volatile Defense", "desc": "Every third enemy hazard becomes a Bomb.", "id": "volatile_defense"}
+]
+const ENCOUNTERS: Array = [
+    {"name": "SLIME", "title": "The Ooze", "hp": 120, "armor": 5, "interval": 10.0, "pool": ["goo", "goo", "fire", "bomb"]},
+    {"name": "NECROMANCER", "title": "Keeper of Rot", "hp": 155, "armor": 10, "interval": 8.0, "pool": ["curse", "curse", "iron", "goo"]},
+    {"name": "FROST GIANT", "title": "The Frozen One", "hp": 190, "armor": 15, "interval": 7.0, "pool": ["frost", "frost", "iron", "fire"]},
+    {"name": "MIRROR KNIGHT", "title": "The Reflecting Doom", "hp": 250, "armor": 20, "interval": 5.0, "pool": ["bomb", "iron", "fire", "frost"]}
 ]
 
 var rng := RandomNumberGenerator.new()
@@ -49,6 +59,12 @@ var player_hp := 100
 var enemy_hp := 120
 var enemy_max_hp := 120
 var enemy_armor := 5
+var encounter_index := 0
+var enemy_name := "SLIME"
+var enemy_title := "The Ooze"
+var enemy_attack_interval := ENEMY_INTERVAL
+var hazard_count := 0
+var animation_time := 0.0
 var shield := 0
 var score := 0
 var total_lines := 0
@@ -64,6 +80,7 @@ var goo_timer := 0.0
 var soft_drop := false
 var state := "playing"
 var selected_relics: Array[String] = []
+var draft_options: Array = []
 
 var touch_action := ""
 var touch_repeat_timer := 0.0
@@ -75,6 +92,30 @@ func _ready() -> void:
     mouse_filter = Control.MOUSE_FILTER_STOP
     _reset_run()
     queue_redraw()
+
+func _start_encounter(index: int) -> void:
+    encounter_index = index
+    var encounter: Dictionary = ENCOUNTERS[index]
+    enemy_name = encounter.name
+    enemy_title = encounter.title
+    enemy_max_hp = encounter.hp
+    enemy_hp = enemy_max_hp
+    enemy_armor = encounter.armor
+    enemy_attack_interval = encounter.interval
+    enemy_timer = enemy_attack_interval
+    enemy_warning = false
+    airborne_hazard.clear()
+    hazard_count = 0
+    board.clear()
+    for y in range(ROWS):
+        var row: Array = []
+        for x in range(COLS):
+            row.append(null)
+        board.append(row)
+    current.clear()
+    bag.clear()
+    next_index = -1
+    _spawn_piece()
 
 func _reset_run() -> void:
     board.clear()
@@ -105,6 +146,7 @@ func _reset_run() -> void:
     _spawn_piece()
 
 func _process(delta: float) -> void:
+    animation_time += delta
     if state != "playing":
         queue_redraw()
         return
@@ -115,7 +157,7 @@ func _process(delta: float) -> void:
             touch_repeat_timer = 0.0
             _perform_action(touch_action)
 
-    var interval := ENEMY_INTERVAL
+    var interval := enemy_attack_interval
     if "time_distortion" in selected_relics:
         interval *= 1.2
     enemy_timer -= delta
@@ -137,7 +179,8 @@ func _process(delta: float) -> void:
 
     if not airborne_hazard.is_empty():
         hazard_fall_timer += delta
-        if hazard_fall_timer >= 0.42:
+        var hazard_speed := 0.42 * (1.33 if "hazard_magnet" in selected_relics else 1.0)
+        if hazard_fall_timer >= hazard_speed:
             hazard_fall_timer = 0.0
             _advance_hazard()
 
@@ -174,6 +217,15 @@ func _input(event: InputEvent) -> void:
 func _gui_input(event: InputEvent) -> void:
     if event is InputEventScreenTouch:
         if event.pressed:
+            if state == "relic_draft":
+                _choose_relic_at(event.position)
+                accept_event()
+                return
+            if state == "run_complete" or state == "game_over":
+                if Rect2(90, 520, 360, 70).has_point(event.position):
+                    _reset_run()
+                accept_event()
+                return
             touch_active = true
             touch_start = event.position
             touch_action = _action_at(event.position)
@@ -190,6 +242,15 @@ func _gui_input(event: InputEvent) -> void:
             accept_event()
     elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
         if event.pressed:
+            if state == "relic_draft":
+                _choose_relic_at(event.position)
+                accept_event()
+                return
+            if state == "run_complete" or state == "game_over":
+                if Rect2(90, 520, 360, 70).has_point(event.position):
+                    _reset_run()
+                accept_event()
+                return
             var action := _action_at(event.position)
             if action != "":
                 _perform_action(action)
@@ -331,8 +392,12 @@ func _lock_piece() -> void:
     _tick_frozen_cells()
     _clear_lines()
     if enemy_hp <= 0:
-        state = "victory"
         current.clear()
+        airborne_hazard.clear()
+        if encounter_index >= ENCOUNTERS.size() - 1:
+            state = "run_complete"
+        else:
+            _begin_relic_draft()
         return
     _spawn_piece()
     player_fall_timer = 0.0
@@ -394,6 +459,8 @@ func _clear_lines() -> void:
         _damage_enemy(int(round(base_damage * multiplier)), cleared >= 4)
         if cleared == 1:
             shield += 2
+            if enemy_name == "MIRROR KNIGHT":
+                _queue_mirror_reflection(maxi(1, int(round(float(base_damage) * 0.5))))
         if "iron_wall" in selected_relics:
             shield += 3 * cleared
         if cleared == 2:
@@ -406,6 +473,14 @@ func _clear_lines() -> void:
         else:
             back_to_back = false
         score += [0, 100, 300, 500, 800][mini(cleared, 4)] * combo
+        if "counterstrike" in selected_relics:
+            var hazard_cells := 0
+            for row in board:
+                for cell in row:
+                    if cell != null and cell.kind != "normal":
+                        hazard_cells += 1
+            if hazard_cells > 0:
+                _damage_enemy(8, true)
     else:
         combo = 0
         back_to_back = false
@@ -448,8 +523,14 @@ func _spawn_enemy_hazard() -> void:
     if available.is_empty():
         state = "game_over"
         return
-    var kinds := ["fire", "goo", "bomb", "iron", "frost", "curse"]
+    var encounter: Dictionary = ENCOUNTERS[encounter_index]
+    var kinds: Array = encounter.pool
     var kind: String = kinds[rng.randi_range(0, kinds.size() - 1)]
+    hazard_count += 1
+    if "volatile_defense" in selected_relics and hazard_count % 3 == 0:
+        kind = "bomb"
+    if "purification" in selected_relics and rng.randf() < 0.25:
+        return
     var spawn_x: int = available[rng.randi_range(0, available.size() - 1)]
     airborne_hazard = {"x": spawn_x, "y": 0, "kind": kind, "hp": 2 if kind == "iron" else 1}
     hazard_fall_timer = 0.0
@@ -462,8 +543,10 @@ func _advance_hazard() -> void:
     var next_y := y + 1
     var blocked := next_y >= ROWS or board[next_y][x] != null
     if not blocked and _active_piece_occupies(x, next_y):
-        blocked = true
+        return
     if blocked:
+        if _active_piece_occupies(x, y):
+            return
         var landed_y := y
         if landed_y >= 0 and board[landed_y][x] == null:
             var kind: String = airborne_hazard.kind
@@ -534,15 +617,23 @@ func _draw() -> void:
     _draw_controls()
 
     draw_string(ThemeDB.fallback_font, Vector2(30, 775), "SWIPE TO MOVE  •  TAP BUTTONS TO CONTROL", HORIZONTAL_ALIGNMENT_CENTER, 480, 10, Color("#7183a8"))
+    draw_string(ThemeDB.fallback_font, Vector2(30, 795), "SCORE " + str(score) + "     LINES " + str(total_lines) + "     COMBO x" + str(combo), HORIZONTAL_ALIGNMENT_CENTER, 480, 11, Color("#a6b8d9"))
     if state == "game_over":
-        _draw_overlay("BOARD OVERLOADED", "Tap DROP or press ENTER to retry")
-    elif state == "victory":
-        _draw_overlay("ENEMY DEFEATED!", "Tap DROP or press ENTER to run again")
+        _draw_overlay("BOARD OVERLOADED", "Your run has ended")
+        _draw_restart_button()
+    elif state == "relic_draft":
+        _draw_relic_draft()
+    elif state == "run_complete":
+        _draw_overlay("DUNGEON CONQUERED!", "All four enemies defeated")
+        _draw_restart_button()
 
 func _draw_enemy_hud() -> void:
     draw_rect(Rect2(24, 96, 492, 134), Color("#121d34"), true)
     draw_rect(Rect2(24, 96, 492, 134), Color("#2a3b5b"), false, 1.0)
-    draw_string(ThemeDB.fallback_font, Vector2(42, 124), "SLIME  •  FLOOR 01", HORIZONTAL_ALIGNMENT_LEFT, 280, 13, Color("#a9e58c"))
+    var enemy_color := _enemy_color()
+    _draw_enemy_portrait(Vector2(450, 151), enemy_color)
+    draw_string(ThemeDB.fallback_font, Vector2(42, 124), enemy_name + "  •  FLOOR " + str(encounter_index + 1).pad_zeros(2), HORIZONTAL_ALIGNMENT_LEFT, 340, 13, enemy_color)
+    draw_string(ThemeDB.fallback_font, Vector2(42, 139), enemy_title, HORIZONTAL_ALIGNMENT_LEFT, 300, 10, Color("#8c9bb9"))
     draw_string(ThemeDB.fallback_font, Vector2(42, 151), "ENEMY HP", HORIZONTAL_ALIGNMENT_LEFT, 100, 10, Color("#8292b1"))
     draw_rect(Rect2(42, 160, 300, 12), Color("#26334b"), true)
     draw_rect(Rect2(42, 160, 300.0 * float(enemy_hp) / float(enemy_max_hp), 12), Color("#e66d75"), true)
@@ -627,6 +718,77 @@ func _draw_controls() -> void:
             "rotate_right": label = "↷"
             "drop": label = "HARD DROP"
         draw_string(ThemeDB.fallback_font, rect.position + Vector2(0, 39), label, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 20 if action != "drop" else 14, Color("#f0f4ff"))
+
+func _enemy_color() -> Color:
+    match enemy_name:
+        "SLIME": return Color("#9be36e")
+        "NECROMANCER": return Color("#bd83f4")
+        "FROST GIANT": return Color("#79d9ff")
+        "MIRROR KNIGHT": return Color("#e0e7f5")
+    return Color.WHITE
+
+func _draw_enemy_portrait(center: Vector2, tint: Color) -> void:
+    var pulse := 1.0 + sin(animation_time * 3.0) * 0.035
+    var radius := 25.0 * pulse
+    draw_circle(center, radius + 5.0, Color(tint.r, tint.g, tint.b, 0.12))
+    draw_circle(center, radius, tint.darkened(0.28))
+    draw_circle(center + Vector2(-8, -3), 3.0, Color("#101827"))
+    draw_circle(center + Vector2(8, -3), 3.0, Color("#101827"))
+    draw_arc(center, 9.0, 0.2, PI - 0.2, 16, Color("#101827"), 2.0)
+    if enemy_warning:
+        var flash := 0.35 + absf(sin(animation_time * 8.0)) * 0.45
+        draw_arc(center, 34.0, 0.0, TAU, 48, Color(1.0, 0.35, 0.25, flash), 3.0)
+
+func _begin_relic_draft() -> void:
+    state = "relic_draft"
+    draft_options.clear()
+    var available: Array = []
+    for relic in RELIC_POOL:
+        if not relic.id in selected_relics:
+            available.append(relic)
+    available.shuffle()
+    for i in range(mini(3, available.size())):
+        draft_options.append(available[i])
+    if draft_options.is_empty():
+        _start_next_encounter()
+
+func _choose_relic_at(pos: Vector2) -> void:
+    for i in range(draft_options.size()):
+        if _relic_rect(i).has_point(pos):
+            var relic: Dictionary = draft_options[i]
+            selected_relics.append(relic.id)
+            shield += 5
+            player_hp = mini(100, player_hp + 15)
+            _start_next_encounter()
+            return
+
+func _relic_rect(index: int) -> Rect2:
+    return Rect2(34, 355 + index * 125, 472, 108)
+
+func _start_next_encounter() -> void:
+    encounter_index += 1
+    _start_encounter(encounter_index)
+    player_fall_timer = 0.0
+    state = "playing"
+
+func _draw_relic_draft() -> void:
+    draw_rect(Rect2(0, 0, 540, 960), Color(0.015, 0.025, 0.05, 0.94), true)
+    draw_string(ThemeDB.fallback_font, Vector2(0, 245), "VICTORY", HORIZONTAL_ALIGNMENT_CENTER, 540, 30, Color("#f3d36c"))
+    draw_string(ThemeDB.fallback_font, Vector2(0, 282), "Choose one relic for the next fight", HORIZONTAL_ALIGNMENT_CENTER, 540, 14, Color("#cbd5ea"))
+    for i in range(draft_options.size()):
+        var relic: Dictionary = draft_options[i]
+        var rect := _relic_rect(i)
+        draw_rect(rect, Color("#172744"), true)
+        draw_rect(rect, Color("#526b91"), false, 2.0)
+        draw_string(ThemeDB.fallback_font, rect.position + Vector2(18, 34), relic.name, HORIZONTAL_ALIGNMENT_LEFT, 430, 19, Color("#f3d36c"))
+        draw_string(ThemeDB.fallback_font, rect.position + Vector2(18, 68), relic.desc, HORIZONTAL_ALIGNMENT_LEFT, 430, 12, Color("#d0daed"))
+        draw_string(ThemeDB.fallback_font, rect.position + Vector2(18, 91), "SELECT RELIC", HORIZONTAL_ALIGNMENT_LEFT, 430, 10, Color("#8fa7ce"))
+
+func _draw_restart_button() -> void:
+    var rect := Rect2(90, 520, 360, 70)
+    draw_rect(rect, Color("#31547a"), true)
+    draw_rect(rect, Color("#8ba8d0"), false, 2.0)
+    draw_string(ThemeDB.fallback_font, rect.position + Vector2(0, 43), "START NEW RUN", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 18, Color.WHITE)
 
 func _draw_overlay(title: String, subtitle: String) -> void:
     draw_rect(Rect2(0, 0, 540, 960), Color(0.015, 0.025, 0.05, 0.86), true)

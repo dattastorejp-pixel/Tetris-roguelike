@@ -436,13 +436,11 @@ func _clear_lines() -> void:
             y -= 1
             continue
 
-        var fire_count := 0
         var cleared_hazards := 0
         var bomb_positions: Array[Vector2i] = []
         for x in range(COLS):
             var cell: Dictionary = board[y][x]
             if cell.kind != "normal": cleared_hazards += 1
-            if cell.kind == "fire": fire_count += 1
             if cell.kind == "bomb": bomb_positions.append(Vector2i(x, y))
         for bomb_pos in bomb_positions:
             _explode_at(bomb_pos)
@@ -752,7 +750,7 @@ func _begin_relic_draft() -> void:
     draft_options.clear()
     var available: Array = []
     for relic in RELIC_POOL:
-        if not relic.id in selected_relics:
+        if relic.id not in selected_relics:
             available.append(relic)
     available.shuffle()
     for i in range(mini(3, available.size())):

@@ -24,7 +24,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Configure Java, Android SDK, and Godot export templates
+      - name: Configure Java, Android SDK, export templates, and debug signing
         run: |
           set -eu
           JAVA_BIN="$(readlink -f "$(command -v java)")"
@@ -33,15 +33,20 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
           test -d "$JAVA_HOME"
           test -d "$ANDROID_HOME"
-          mkdir -p "$HOME/.config/godot" "$HOME/.local/share/godot/export_templates/4.4.1.stable" build
-          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" > "$HOME/.config/godot/editor_settings-4.tres"
+          sdkmanager --sdk_root="$ANDROID_HOME" --licenses </dev/null || true
+          sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;23.2.8568313" "cmake;3.10.2.4988404"
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.4.1.stable" build
           wget -q "https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz" -O /tmp/godot-templates.tpz
           mkdir -p /tmp/godot-templates
           unzip -q /tmp/godot-templates.tpz -d /tmp/godot-templates
           cp -a /tmp/godot-templates/templates/. "$HOME/.local/share/godot/export_templates/4.4.1.stable/"
-          keytool -genkeypair -v -keystore build/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          keytool -genkeypair -keystore "$PWD/build/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$PWD/build/debug.keystore" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
           godot --version
           java -version
+          sdkmanager --sdk_root="$ANDROID_HOME" --list_installed
 
       - name: Import project and validate scripts headlessly
         run: |
@@ -60,7 +65,7 @@ jobs:
       - name: Export Android debug APK
         run: |
           set -eu
-          godot --headless --path . --export-debug "Android" build/BLOCKBOUND-debug.apk
+          godot --headless --verbose --path . --export-debug "Android" build/BLOCKBOUND-debug.apk 2>&1 | tee /tmp/godot-export.log
           test -s build/BLOCKBOUND-debug.apk
           ls -lh build/BLOCKBOUND-debug.apk
 

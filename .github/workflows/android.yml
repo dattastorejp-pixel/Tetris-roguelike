@@ -24,20 +24,42 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Verify Godot and Android tools
+      - name: Configure Java, Android SDK, and Godot export templates
         run: |
-          godot --version
-          test -n "$ANDROID_HOME"
+          set -eu
+          JAVA_BIN="$(readlink -f "$(command -v java)")"
+          JAVA_HOME="$(dirname "$(dirname "$JAVA_BIN")")"
+          export JAVA_HOME
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          test -d "$JAVA_HOME"
           test -d "$ANDROID_HOME"
+          mkdir -p "$HOME/.config/godot" "$HOME/.local/share/godot/export_templates/4.4.1.stable" build
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" > "$HOME/.config/godot/editor_settings-4.tres"
+          wget -q "https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz" -O /tmp/godot-templates.tpz
+          mkdir -p /tmp/godot-templates
+          unzip -q /tmp/godot-templates.tpz -d /tmp/godot-templates
+          cp -a /tmp/godot-templates/templates/. "$HOME/.local/share/godot/export_templates/4.4.1.stable/"
+          keytool -genkeypair -v -keystore build/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          godot --version
+          java -version
 
       - name: Import project and validate scripts headlessly
         run: |
-          mkdir -p build
-          godot --headless --editor --path . --quit
-          godot --headless --path . --quit-after 3
+          set -eu
+          godot --headless --editor --path . --quit 2>&1 | tee /tmp/godot-import.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/godot-import.log; then
+            echo "Godot script validation failed."
+            exit 1
+          fi
+          godot --headless --path . --quit-after 3 2>&1 | tee /tmp/godot-start.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/godot-start.log; then
+            echo "Godot startup validation failed."
+            exit 1
+          fi
 
       - name: Export Android debug APK
         run: |
+          set -eu
           godot --headless --path . --export-debug "Android" build/BLOCKBOUND-debug.apk
           test -s build/BLOCKBOUND-debug.apk
           ls -lh build/BLOCKBOUND-debug.apk

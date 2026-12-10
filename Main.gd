@@ -470,6 +470,11 @@ func _advance_hazard() -> void:
             board[landed_y][x] = {"kind": kind, "color": -1, "hp": airborne_hazard.hp, "frozen": 0, "awakened": false}
             if kind == "frost":
                 _freeze_neighbors(x, landed_y)
+                _damage_player(3)
+            elif kind == "fire":
+                _damage_player(5)
+            elif kind == "curse":
+                _damage_player(8)
             if kind == "bomb":
                 # Bomb waits in the stack until a line containing it is cleared.
                 pass
@@ -485,6 +490,13 @@ func _active_piece_occupies(x: int, y: int) -> bool:
             if current.shape[py][px] == 1 and current.pos.x + px == x and current.pos.y + py == y:
                 return true
     return false
+
+func _damage_player(amount: int) -> void:
+    var absorbed := mini(shield, amount)
+    shield -= absorbed
+    player_hp = maxi(0, player_hp - (amount - absorbed))
+    if player_hp <= 0:
+        state = "game_over"
 
 func _freeze_neighbors(x: int, y: int) -> void:
     for yy in range(maxi(0, y - 1), mini(ROWS, y + 2)):
@@ -528,17 +540,21 @@ func _draw() -> void:
         _draw_overlay("ENEMY DEFEATED!", "Tap DROP or press ENTER to run again")
 
 func _draw_enemy_hud() -> void:
-    draw_rect(Rect2(24, 96, 492, 116), Color("#121d34"), true)
-    draw_rect(Rect2(24, 96, 492, 116), Color("#2a3b5b"), false, 1.0)
+    draw_rect(Rect2(24, 96, 492, 134), Color("#121d34"), true)
+    draw_rect(Rect2(24, 96, 492, 134), Color("#2a3b5b"), false, 1.0)
     draw_string(ThemeDB.fallback_font, Vector2(42, 124), "SLIME  •  FLOOR 01", HORIZONTAL_ALIGNMENT_LEFT, 280, 13, Color("#a9e58c"))
     draw_string(ThemeDB.fallback_font, Vector2(42, 151), "ENEMY HP", HORIZONTAL_ALIGNMENT_LEFT, 100, 10, Color("#8292b1"))
     draw_rect(Rect2(42, 160, 300, 12), Color("#26334b"), true)
     draw_rect(Rect2(42, 160, 300.0 * float(enemy_hp) / float(enemy_max_hp), 12), Color("#e66d75"), true)
     draw_string(ThemeDB.fallback_font, Vector2(352, 171), str(enemy_hp) + " / " + str(enemy_max_hp), HORIZONTAL_ALIGNMENT_LEFT, 140, 12, Color("#f2f4fa"))
-    draw_string(ThemeDB.fallback_font, Vector2(42, 195), "ARMOR " + str(enemy_armor) + "     SHIELD " + str(shield), HORIZONTAL_ALIGNMENT_LEFT, 250, 11, Color("#8da2c6"))
+    draw_string(ThemeDB.fallback_font, Vector2(42, 187), "PLAYER HP", HORIZONTAL_ALIGNMENT_LEFT, 100, 10, Color("#8292b1"))
+    draw_rect(Rect2(42, 194, 300, 9), Color("#26334b"), true)
+    draw_rect(Rect2(42, 194, 300.0 * float(player_hp) / 100.0, 9), Color("#64d69b"), true)
+    draw_string(ThemeDB.fallback_font, Vector2(352, 203), str(player_hp) + " / 100", HORIZONTAL_ALIGNMENT_LEFT, 140, 11, Color("#f2f4fa"))
+    draw_string(ThemeDB.fallback_font, Vector2(42, 222), "ARMOR " + str(enemy_armor) + "     SHIELD " + str(shield), HORIZONTAL_ALIGNMENT_LEFT, 250, 10, Color("#8da2c6"))
     var timer_color := Color("#ff8d69") if enemy_warning else Color("#f3d36c")
     var timer_label := "INCOMING " if enemy_warning else "NEXT HAZARD "
-    draw_string(ThemeDB.fallback_font, Vector2(330, 195), timer_label + str(snappedf(maxf(enemy_timer, 0.0), 0.1)), HORIZONTAL_ALIGNMENT_LEFT, 175, 11, timer_color)
+    draw_string(ThemeDB.fallback_font, Vector2(330, 222), timer_label + str(snappedf(maxf(enemy_timer, 0.0), 0.1)), HORIZONTAL_ALIGNMENT_LEFT, 175, 10, timer_color)
 
 func _draw_board() -> void:
     draw_rect(Rect2(BOARD_X - 7, BOARD_Y - 7, BOARD_W + 14, BOARD_H + 14), Color("#182640"), true)

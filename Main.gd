@@ -85,6 +85,7 @@ var draft_options: Array = []
 
 var touch_action := ""
 var touch_repeat_timer := 0.0
+var touch_repeat_started := false
 var touch_start := Vector2.ZERO
 var touch_active := false
 
@@ -157,7 +158,11 @@ func _process(delta: float) -> void:
 
     if touch_action in ["left", "right", "down"]:
         touch_repeat_timer += delta
-        if touch_repeat_timer >= 0.14:
+        if not touch_repeat_started and touch_repeat_timer >= 0.28:
+            touch_repeat_started = true
+            touch_repeat_timer = 0.0
+            _perform_action(touch_action)
+        elif touch_repeat_started and touch_repeat_timer >= 0.12:
             touch_repeat_timer = 0.0
             _perform_action(touch_action)
 
@@ -239,6 +244,7 @@ func _gui_input(event: InputEvent) -> void:
             touch_start = event.position
             touch_action = _action_at(event.position)
             touch_repeat_timer = 0.0
+            touch_repeat_started = false
             if touch_action != "":
                 _perform_action(touch_action)
                 accept_event()
@@ -247,6 +253,7 @@ func _gui_input(event: InputEvent) -> void:
                 _handle_swipe(touch_start, event.position)
             touch_active = false
             touch_action = ""
+            touch_repeat_started = false
             soft_drop = false
             accept_event()
     elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:

@@ -443,7 +443,7 @@ func _spawn_enemy_hazard() -> void:
         return
     var available: Array[int] = []
     for x in range(COLS):
-        if board[0][x] == null:
+        if board[0][x] == null and not _active_piece_occupies(x, 0):
             available.append(x)
     if available.is_empty():
         state = "game_over"

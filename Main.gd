@@ -198,6 +198,11 @@ func _process(delta: float) -> void:
 func _input(event: InputEvent) -> void:
     if event is InputEventKey:
         if event.pressed and not event.echo:
+            if state == "relic_draft":
+                if event.keycode == KEY_1: _choose_relic(0)
+                elif event.keycode == KEY_2: _choose_relic(1)
+                elif event.keycode == KEY_3: _choose_relic(2)
+                return
             if state != "playing":
                 if event.keycode == KEY_ENTER or event.keycode == KEY_SPACE:
                     _reset_run()
@@ -761,12 +766,17 @@ func _begin_relic_draft() -> void:
 func _choose_relic_at(pos: Vector2) -> void:
     for i in range(draft_options.size()):
         if _relic_rect(i).has_point(pos):
-            var relic: Dictionary = draft_options[i]
-            selected_relics.append(relic.id)
-            shield += 5
-            player_hp = mini(100, player_hp + 15)
-            _start_next_encounter()
+            _choose_relic(i)
             return
+
+func _choose_relic(index: int) -> void:
+    if index < 0 or index >= draft_options.size():
+        return
+    var relic: Dictionary = draft_options[index]
+    selected_relics.append(relic.id)
+    shield += 5
+    player_hp = mini(100, player_hp + 15)
+    _start_next_encounter()
 
 func _relic_rect(index: int) -> Rect2:
     return Rect2(34, 355 + index * 125, 472, 108)

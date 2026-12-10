@@ -1,0 +1,51 @@
+name: BLOCKBOUND Android debug build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '**.gd'
+      - '**.tscn'
+      - '**.tres'
+      - 'project.godot'
+      - 'export_presets.cfg'
+      - '.github/workflows/android.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  android-debug:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.4.1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify Godot and Android tools
+        run: |
+          godot --version
+          test -n "$ANDROID_HOME"
+          test -d "$ANDROID_HOME"
+
+      - name: Import project and validate scripts headlessly
+        run: |
+          mkdir -p build
+          godot --headless --editor --path . --quit
+          godot --headless --path . --quit-after 3
+
+      - name: Export Android debug APK
+        run: |
+          godot --headless --path . --export-debug "Android" build/BLOCKBOUND-debug.apk
+          test -s build/BLOCKBOUND-debug.apk
+          ls -lh build/BLOCKBOUND-debug.apk
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: BLOCKBOUND-android-debug
+          path: build/BLOCKBOUND-debug.apk
+          if-no-files-found: error
+          retention-days: 14

@@ -33,7 +33,7 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
           test -d "$JAVA_HOME"
           test -d "$ANDROID_HOME"
-          sdkmanager --sdk_root="$ANDROID_HOME" --licenses </dev/null || true
+          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses || true
           sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;23.2.8568313" "cmake;3.10.2.4988404"
           mkdir -p "$HOME/.local/share/godot/export_templates/4.4.1.stable" build
           wget -q "https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz" -O /tmp/godot-templates.tpz
